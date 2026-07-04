@@ -42,7 +42,7 @@ def extract_text_from_mht(mht_path, output_dir):
     """
     try:
         # 获取原始文件名（不含扩展名）
-        base_name = os.path.splitext(os.path.basename(mht_path))
+        base_name = os.path.splitext(os.path.basename(mht_path))[0]
         # 清洗文件名，去除非法字符[6](@ref)
         safe_name = clean_filename(base_name)
         
@@ -98,7 +98,7 @@ def unzip_all_archives(directory):
         if file.lower().endswith('.zip'):
             zip_path = os.path.join(directory, file)
             # 以压缩包名创建子目录（不含.zip扩展名）
-            extract_dir_name = os.path.splitext(file)
+            extract_dir_name = os.path.splitext(file)[0]
             # 清洗目录名中的非法字符[6](@ref)
             safe_dir_name = clean_filename(extract_dir_name)
             extract_dir = os.path.join(directory, safe_dir_name)
@@ -109,7 +109,6 @@ def unzip_all_archives(directory):
                     zip_ref.extractall(extract_dir)
                     extracted_dirs.append(extract_dir)
                     print(f"✅ 已解压：{file} → {extract_dir}")
-                    
                     # 检查解压后是否直接包含.mht文件，或者还有子目录
                     mht_count = len([f for f in os.listdir(extract_dir) 
                                    if f.lower().endswith(('.mht', '.mhtml'))])
