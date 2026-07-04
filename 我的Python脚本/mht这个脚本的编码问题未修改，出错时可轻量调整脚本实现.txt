@@ -1,2 +1,106 @@
 这个脚本输出时只按照不同压缩包进行分目录存储，压缩包内的目录结构丢失。
 
+ 最快速的修改方法，改第50行左右的两处。
+.decode('gbk', errors='replace')
+ 
+
+整体修改。
+有！最优雅的最小化修改方案是：只修改解码部分，使用 "try-except" 按优先级尝试常见编码。这样改动最小，且兼容性最好。
+最小化修改方案
+只需要修改 "extract_text_from_mht_to_path" 函数中的两处解码代码（第48行和第51行）：
+修改前（原代码）：
+# 第48行
+html_content = part.get_payload(decode=True).decode('utf-8', errors='ignore')
+# 第51行
+html_content = msg.get_payload(decode=True).decode('utf-8', errors='ignore')
+修改后：
+将这两处分别替换为以下代码即可：
+# 替换第48行（multipart情况）
+raw_bytes = part.get_payload(decode=True)
+html_content = decode_with_fallback(raw_bytes)
+
+# 替换第51行（非multipart情况）  
+raw_bytes = msg.get_payload(decode=True)
+html_content = decode_with_fallback(raw_bytes)
+然后在文件开头（或 "extract_text_from_mht_to_path" 函数之前）添加这个辅助函数：
+def decode_with_fallback(raw_bytes):
+    """尝试多种编码解码，按优先级从高到低尝试"""
+    encodings = ['utf-8', 'gbk', 'gb18030', 'gb2312', 'utf-16', 'latin-1']
+    
+    for enc in encodings:
+        try:
+            return raw_bytes.decode(enc)
+        except (UnicodeDecodeError, UnicodeError):
+            continue
+    
+    # 所有编码都失败，用utf-8 + replace 作为最终保底
+    return raw_bytes.decode('utf-8', errors='replace')
+完整修改示例
+修改后的 "extract_text_from_mht_to_path" 函数：
+def extract_text_from_mht_to_path(mht_path, output_txt_path):
+    """ 
+    从 .mht 文件中提取文本并直接保存到指定的 output_txt_path。 
+    如果成功返回 output_txt_path，否则返回 None。
+    """ 
+    try: 
+        with open(mht_path, 'rb') as f: 
+            msg = email.message_from_binary_file(f)
+
+        html_content = None 
+        if msg.is_multipart(): 
+            for part in msg.walk(): 
+                if part.get_content_type() == 'text/html': 
+                    raw_bytes = part.get_payload(decode=True)
+                    html_content = decode_with_fallback(raw_bytes)  # 修改点1
+                    break 
+        else: 
+            raw_bytes = msg.get_payload(decode=True)
+            html_content = decode_with_fallback(raw_bytes)  # 修改点2
+
+        if not html_content: 
+            print(f"⚠️ 未找到 HTML 内容：{mht_path}")
+            return None
+
+        soup = BeautifulSoup(html_content, 'html.parser') 
+        text = extract_text_with_bold_brackets(soup)
+
+        # 确保输出目录存在 
+        os.makedirs(os.path.dirname(output_txt_path), exist_ok=True)
+
+        with open(output_txt_path, 'w', encoding='utf-8') as f:
+            f.write(text) 
+        print(f"✅ 成功提取：{mht_path} → {output_txt_path}") 
+        return output_txt_path 
+    except Exception as e: 
+        print(f"❌ 处理失败：{mht_path}\n   错误：{e}")
+        return None
+这个方案的优点
+1. 改动极小：只修改了2行代码，添加了1个辅助函数
+2. 兼容性极强：按优先级尝试6种常见编码
+3. 不会破坏原有文件：优先尝试 "utf-8"，所以原本的 UTF-8 文件不受影响
+4. 优雅降级：所有编码都失败时用 "replace" 模式保底，不会崩溃
+5. 无需安装额外库：纯 Python 标准库实现
+扩展建议
+如果你还想进一步提升兼容性，可以把这个辅助函数改为优先读取 HTML 声明的编码：
+def decode_with_fallback(raw_bytes):
+    """尝试多种编码解码，优先使用HTML声明的编码"""
+    # 先尝试从HTML中提取charset
+    import re
+    charset_match = re.search(rb'[Cc][Hh][Aa][Rr][Ss][Ee][Tt]\s*=\s*["\']?([\w-]+)', raw_bytes[:5000])
+    if charset_match:
+        declared_enc = charset_match.group(1).decode('ascii', errors='ignore').lower()
+        try:
+            return raw_bytes.decode(declared_enc)
+        except:
+            pass  # 声明的编码无效，继续尝试其他编码
+    
+    # 按优先级尝试常见编码
+    encodings = ['utf-8', 'gbk', 'gb18030', 'gb2312', 'utf-16', 'latin-1']
+    for enc in encodings:
+        try:
+            return raw_bytes.decode(enc)
+        except (UnicodeDecodeError, UnicodeError):
+            continue
+    
+    return raw_bytes.decode('utf-8', errors='replace')
+这样改动只多了几行，但优先使用文件本身声明的编码，准确性更高。
