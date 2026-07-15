@@ -1,0 +1,37 @@
+# Rust
+/target
+**/*.rs.bk
+*.pdb
+
+# Python
+__pycache__
+
+
+# Test/generated files
+*.xlsx
+*.xls
+*.xlsm
+*.xlsb
+*.ods
+*.csv
+tests/fixtures/deprecated/
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Local
+CLAUDE.md
+.planning/
+scoop-bucket/
+.winget-manifest/
+.agents/
